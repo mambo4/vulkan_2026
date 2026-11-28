@@ -1,5 +1,7 @@
 
-# Launch VSCode for C/C++ development
+# Vulkan 2026 : More experients for learning vulkan
+copied from https://github.com/mambo4/c , as starting point
+
 ## TLDR
 1. EDIT `launch.bat` to correctly point to your 
     - project root 
