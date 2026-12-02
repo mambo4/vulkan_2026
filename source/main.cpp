@@ -9,26 +9,25 @@ firts attempts at vulkan and c
 
 // define vulkan debug callback fn
 static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
-    VkDebugUtilsMessageTypeFlagBitsEXT messageSeverity,
-    VkDebugUtilsMessageTypeFlagsEXT messageType,
-    const VkDebugUtilsMessengerCallbackDataEXT* pCallbackData,
-    void* pUserData
+        VkDebugUtilsMessageSeverityFlagBitsEXT           messageSeverity,
+        VkDebugUtilsMessageTypeFlagsEXT                  messageTypes,
+        const VkDebugUtilsMessengerCallbackDataEXT*      pCallbackData,
+        void*                                            pUserData
 ){
     fprintf(stderr, "[Vulkan Validation]:%s]\n", pCallbackData->pMessage);
-    // Always return VK_FALSE (VK_TRUE is reserved for layer development)
-    return VK_FALSE;
+    return VK_FALSE;    // Always return VK_FALSE (VK_TRUE = calling function is aborted; reserved for layer development)
 }
 
-// Helper to populate the messenger create info (reused for instance creation and messenger creation)
-void populateDebugMessengerCreateInfo(VkDebugUtilsMessengerCreateInfoEXT* createInfo){
-    *createInfo = (VkDebugUtilsMessengerCreateInfoEXT){
-         .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT,
-         .messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT|VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT|VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
-         .messageType  = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT|VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT,VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT,
-         .pfnUserCallback = debugCallback,
-         .pUserData =NULL
-    };
-}
+// // Helper to populate the messenger create info (reused for instance creation and messenger creation)
+// void populateDebugMessengerCreateInfo(VkDebugUtilsMessengerCreateInfoEXT* createInfo){
+//     *createInfo = (VkDebugUtilsMessengerCreateInfoEXT){
+//          .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT,
+//          .messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT|VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT|VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
+//          .messageType  = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT|VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT,VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT,
+//          .pfnUserCallback = debugCallback,
+//          .pUserData =NULL
+//     };
+// }
 
 //Proxy functions to dynamically load and call the extension functions
 VkResult vkCreateDebugUtilsMessengerEXT(
@@ -71,27 +70,31 @@ int main(void) {
     const char* validationLayers[] = {"VK_LAYER_KHRONOS_validation"};
     const char* extensions[] = { VK_EXT_DEBUG_UTILS_EXTENSION_NAME}; // "VK_EXT_utils"
 
-    VkApplicationInfo appInfo = {
-        .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
-        .pApplicationName = "Vulkan C Debug",
-        .applicationVersion = VK_MAKE_VERSION,
-        .apiVersion = VK_API_VERSION_1_3
-    };
+    VkApplicationInfo appInfo = {};
+    appInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
+    appInfo.pApplicationName = "Vulkan C Debug";
+    appInfo.applicationVersion = VK_MAKE_VERSION(1,0,0);
+    appInfo.apiVersion = VK_API_VERSION_1_3;
+
 
     // Chaining debugCreateInfo to pNext allows catching errors during vkCreateInstance & vkDestroyInstance
 
-    VkDebugUtilsMessengerCreateInfoEXT debugCreateInfo;
-    populateDebugMessengerCreateInfo(&debugCreateInfo);
+    VkDebugUtilsMessengerCreateInfoEXT debugCreateInfo={};
+    debugCreateInfo.sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT;
+    debugCreateInfo.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT|VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT|VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
+    debugCreateInfo.messageType  = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT|VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT,VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
+    debugCreateInfo.pfnUserCallback = &debugCallback;
+    debugCreateInfo.pUserData =NULL;
 
-    VkInstanceCreateInfo createInfo = {
-        .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, 
-        .pNext = &debugCreateInfo,
-        .pApplicationInfo = &appInfo,
-        .enableLayer = 1,
-        .ppEnabledLayerNames = validationLayers,
-        .enabledExtensionCount = 1,
-        .ppEnabledExtensions = extensions
-    };
+
+    VkInstanceCreateInfo createInfo = {};
+    createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+    createInfo.pNext = &debugCreateInfo;
+    createInfo.pApplicationInfo = &appInfo;
+    createInfo.enabledLayerCount = 1;
+    createInfo.ppEnabledLayerNames = validationLayers;
+    createInfo.enabledExtensionCount = 1;
+    createInfo.ppEnabledExtensionNames = extensions;
 
     VkInstance instance;
     if (vkCreateInstance(&createInfo, NULL, &instance) != VK_SUCCESS){

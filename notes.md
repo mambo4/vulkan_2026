@@ -25,4 +25,54 @@ it still fails, but not on vulkan linker errors.
 new bugs is progress.
 
 ### Weds 12/2/26
-- TBD
+- resolving compiler errors 
+- ref to last years Vulkan code study to resolve some errors
+- example code is using c++20 style struct initialization:
+```
+    VkApplicationInfo appInfo = {
+        .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
+        .pApplicationName = "Vulkan C Debug",
+        .applicationVersion = VK_MAKE_VERSION,
+        .apiVersion = VK_API_VERSION_1_3
+    };
+
+```
+- but MSVC / cl.exe uses c++ 14 bny default so I have to :
+```
+    VkInstanceCreateInfo createInfo = {};
+    createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+    createInfo.pNext = &debugCreateInfo;
+    createInfo.pApplicationInfo = &appInfo;
+    createInfo.enableLayer = 1;
+    createInfo.ppEnabledLayerNames = validationLayers;
+    createInfo.enabledExtensionCount = 1;
+    createInfo.ppEnabledExtensions = extensions;
+```
+- linker errros are the thing that most sucks about C /C++
+- to fix `error LNK2019: unresolved external symbol` for missing c libs, this was added to c_cpp_properties.json "includePath" AND `tasks.json` "args":
+```
+               "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/include",
+               "C:/Program Files (x86)/Windows Kits/10/Include/10.0.26100.0/ucrt",
+               "C:/Program Files (x86)/Windows Kits/10/Include/10.0.26100.0/shared",
+               "C:/Program Files (x86)/Windows Kits/10/Include/10.0.26100.0/um"
+                ...
+                "/link",
+                ...
+                "/LIBPATH:C:/Program Files (x86)/Microsoft Visual Studio/18/BuildTools/VC/Tools/MSVC/14.50.35717/lib/x64",
+                "/LIBPATH:C:/Program Files (x86)/Windows Kits/10/Lib/10.0.26100.0/ucrt/x64",
+                "/LIBPATH:C:/Program Files (x86)/Windows Kits/10/Lib/10.0.26100.0/um/x64",
+                "ucrt.lib",
+                "vcruntime.lib",
+```
+- the above addtions cleared out `error LNK2019` from missing generic C / C++ libs, still some linker issues with some Vulkan symbols:
+```main.obj : error LNK2019: unresolved external symbol vkCreateInstance referenced in function main
+main.obj : error LNK2019: unresolved external symbol vkDestroyInstance referenced in function main
+main.obj : error LNK2019: unresolved external symbol vkGetInstanceProcAddr referenced in function vkCreateDebugUtilsMessengerEXT
+```
+- these resolved by linking `"vulkan-1.lib",` in `tasks.json` "args"
+- finally there was
+```
+LINK : error LNK2001: unresolved external symbol mainCRTStartup
+```
+- resolved by adding `"/MD",` at the top of `tasks.json` "args"
+- thsi seems to build successfully, don't know if it will run. 
