@@ -63,7 +63,7 @@ void DestroyDebugUtilsMessengerEXT(
 
 int main(void) {
     //so I can see some result
-    printf("C Vulkan Tests\n");
+    printf("M4 C Vulkan Tests\n");
 
     // Enable Vulkan Validation Layer and debug extension
 
@@ -87,17 +87,17 @@ int main(void) {
     debugCreateInfo.pUserData =NULL;
 
 
-    VkInstanceCreateInfo createInfo = {};
-    createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
-    createInfo.pNext = &debugCreateInfo;
-    createInfo.pApplicationInfo = &appInfo;
-    createInfo.enabledLayerCount = 1;
-    createInfo.ppEnabledLayerNames = validationLayers;
-    createInfo.enabledExtensionCount = 1;
-    createInfo.ppEnabledExtensionNames = extensions;
+    VkInstanceCreateInfo vk_instance_CreateInfo = {};
+    vk_instance_CreateInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
+    vk_instance_CreateInfo.pNext = &debugCreateInfo;
+    vk_instance_CreateInfo.pApplicationInfo = &appInfo;
+    vk_instance_CreateInfo.enabledLayerCount = 1;
+    vk_instance_CreateInfo.ppEnabledLayerNames = validationLayers;
+    vk_instance_CreateInfo.enabledExtensionCount = 1;
+    vk_instance_CreateInfo.ppEnabledExtensionNames = extensions;
 
     VkInstance instance;
-    if (vkCreateInstance(&createInfo, NULL, &instance) != VK_SUCCESS){
+    if (vkCreateInstance(&vk_instance_CreateInfo, NULL, &instance) != VK_SUCCESS){
         fprintf(stderr, "Failed to create Vulkan istance!\n");
     }
 
@@ -113,7 +113,7 @@ int main(void) {
      * render loop goes here
      * 
     **********************************************************************************/
-    
+    printf("M4 render loop goes here");
     // cleanup ( Destroy messenger BEFORE destroying the vulkan instance )
 
     DestroyDebugUtilsMessengerEXT(instance, debugMessenger, NULL);
