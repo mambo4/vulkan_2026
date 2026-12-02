@@ -75,4 +75,5 @@ main.obj : error LNK2019: unresolved external symbol vkGetInstanceProcAddr refer
 LINK : error LNK2001: unresolved external symbol mainCRTStartup
 ```
 - resolved by adding `"/MD",` at the top of `tasks.json` "args"
-- thsi seems to build successfully, don't know if it will run. 
+
+### 10:58 WEDS 12/2/26: successful build, run and debug in rad debugger!
