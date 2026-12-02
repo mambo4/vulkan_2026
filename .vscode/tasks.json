@@ -2,7 +2,7 @@
     "tasks": [
         {
             "type": "cppbuild",
-            "label": "C/C++: cl.exe build active file",
+            "label": "build",
             "command": "cl.exe",
             "args": [
                 "/Zi",
@@ -12,7 +12,12 @@
                 "/Fe${workspaceFolder}\\bin\\main.exe",
                 "/Fd${workspaceFolder}\\build\\",
                 "/Fo${workspaceFolder}\\build\\",
-                "${workspaceFolder}\\source\\main.cpp"
+                "/I${env:VULKAN_SDK}/Include",
+                "${workspaceFolder}\\source\\main.cpp",
+                "/link",
+                "/IGNORE:4099",
+                "/NODEFAULTLIB:LIBCMT",
+                "/LIBPATH:${env:VULKAN_SDK}/Lib",
             ],
             "options": {
                 "cwd": "${fileDirname}"
