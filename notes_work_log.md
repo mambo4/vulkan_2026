@@ -84,3 +84,8 @@ LINK : error LNK2001: unresolved external symbol mainCRTStartup
 - had to manually update the VULKAN_SDK env var to match
 - used vulkan configurator to enable vaulkan validation layers
 - build and verified app is using 1.4.363.0 & validation layers
+- updated `tasks.json "args"` to include flag  `"/std:c++20",` which allows for "designated initializers", the initilaization style mentioned Weds 12/2/26
+- altered code to use "designated initializers", verified build.
+- added SDL3 includes. 
+- `SDL_Init(SDL_INIT_VIDEO)` has to go inside main() (rad debugger hit an exception that took some work to resolve)
+                         

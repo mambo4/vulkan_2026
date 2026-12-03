@@ -5,6 +5,7 @@
             "label": "build",
             "command": "cl.exe",
             "args": [
+                "/std:c++20",
                 "/MD",
                 "/Zi",
                 "/EHsc",
@@ -29,6 +30,7 @@
                 "ucrt.lib",
                 "vcruntime.lib",
                 "vulkan-1.lib",
+                "SDL3.lib"
             ],
             "options": {
                 "cwd": "${fileDirname}"
