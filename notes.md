@@ -77,3 +77,10 @@ LINK : error LNK2001: unresolved external symbol mainCRTStartup
 - resolved by adding `"/MD",` at the top of `tasks.json` "args"
 
 ### 10:58 WEDS 12/2/26: successful build, run and debug in rad debugger!
+- now to follow https://www.howtovulkan.com/
+
+### Thurs 12/3/26 
+- updated to vulkan SDK 1.4.363.0 as recommended by  https://www.howtovulkan.com/
+- had to manually update the VULKAN_SDK env var to match
+- used vulkan configurator to enable vaulkan validation layers
+- build and verified app is using 1.4.363.0 & validation layers
