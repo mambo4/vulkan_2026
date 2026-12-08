@@ -29,7 +29,7 @@ new bugs is progress.
 - ref to last years Vulkan code study to resolve some errors
 - example code is using c++20 style struct initialization:
 ```
-    VkApplicationInfo appInfo = {
+    VkApplicationInfo appInfo = {0
         .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
         .pApplicationName = "Vulkan C Debug",
         .applicationVersion = VK_MAKE_VERSION,
@@ -88,4 +88,8 @@ LINK : error LNK2001: unresolved external symbol mainCRTStartup
 - altered code to use "designated initializers", verified build.
 - added SDL3 includes. 
 - `SDL_Init(SDL_INIT_VIDEO)` has to go inside main() (rad debugger hit an exception that took some work to resolve)
-                         
+
+### Tues 12/8
+- getting the debug extensions and sdl extensions combined into a single std::vector to pass to the `VkInstanceCreateInfo` struct was a bear.
+- projetc now builds and reports vulkan device
+                        
