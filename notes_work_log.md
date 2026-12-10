@@ -123,3 +123,4 @@ LINK : error LNK2001: unresolved external symbol mainCRTStartup
 - get the destroy fns in order: vkDestroy device before instance. This was the cause of the debugMessenger not being destroyed.
 - created stringList.h for managing extension name strings and passing to `instanceCreateInfo.ppEnabledExtesionNames` as  `char const* const*`
 - added vma creation 
+- next up : Window and surface

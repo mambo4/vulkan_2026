@@ -213,7 +213,7 @@ int main(int argc, char* argv[]) {
     };
     check_result(vmaCreateAllocator(&allocatorCreateInfo,&allocator));
 
-    
+    // window and surface
 
 
     /*********************************************************************************
