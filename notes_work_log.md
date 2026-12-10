@@ -96,5 +96,30 @@ LINK : error LNK2001: unresolved external symbol mainCRTStartup
 ### Weds 12/9
 - tryign to get the volk API to work
 - volk fights  manually declarign vkCreateDebugUtilsMessengerEXT , so it was removed
-- still some vulkan validation layer errors need to check tomorrow: VkDebgu stuff is not beign destroyed at the proper time
+- still some vulkan validation layer errors need to check tomorrow: VkDebug stuff is not destroyed at the proper time
 - look up volk best pratcies with VkDebug stuff
+
+### thurs 12/10
+- volk & validation best practices doc
+- removing the debugMessenger creation. 
+```    VkDebugUtilsMessengerCreateInfoEXT debugCreateInfo{
+        .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT,
+        .messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT|VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT|VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
+        .messageType  = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT|VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT|VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT,
+        .pfnUserCallback = &debugCallback,
+        .pUserData =NULL
+    };
+
+    VkInstanceCreateInfo instanceCreateInfo{
+        .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
+        .pNext = &debugCreateInfo,
+        .pApplicationInfo = &appInfo,
+        .enabledLayerCount = 1,
+        .ppEnabledLayerNames = validationLayers,
+        .enabledExtensionCount = instanceExtensionCount,
+        .ppEnabledExtensionNames = instanceExtensions.data(),
+    };```
+- the above code passes debugCreateInfo pointer to the instanceCreateInfo.pNext member, which triggers implicit validation layers on vkCreateInstance and vkDestroyInstance. This eliminates any need to manuall create a debugMessenegr function. (still need to define debugMessenger callback - we must always control how validation messages display)
+- get the destroy fns in order: vkDestroy device before instance. This was the cause of the debugMessenger not being destroyed.
+- created stringList.h for managing extension name strings and passing to `instanceCreateInfo.ppEnabledExtesionNames` as  `char const* const*`
+- added vma creation 

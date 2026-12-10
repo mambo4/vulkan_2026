@@ -13,11 +13,11 @@
 #include <string>
 #include <iostream>
 #include <filesystem>
-
+#include <conio.h>
 #define VMA_IMPLEMENTATION
 #include <vma/vk_mem_alloc.h>
 
-#include "m4_vulkan_utils.h"
+#include "stringList.h"
 
 
 
@@ -26,6 +26,7 @@ VkInstance instance{VK_NULL_HANDLE};
 VkResult result;
 VkDevice device{VK_NULL_HANDLE};
 VkQueue queue{VK_NULL_HANDLE};
+VmaAllocator allocator{VK_NULL_HANDLE};
 bool updateSwapchain;
 
 // define vulkan debug callback fn
@@ -35,22 +36,8 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
         const VkDebugUtilsMessengerCallbackDataEXT*      pCallbackData,
         void*                                            pUserData
 ){
-    fprintf(stderr, "[Vulkan Validation]:%s]\n", pCallbackData->pMessage);
+    fprintf(stderr, "[VK Validation]:%s]\n", pCallbackData->pMessage);
     return VK_FALSE;    // Always return VK_FALSE (VK_TRUE = calling function is aborted; reserved for layer development)
-}
-
-void DestroyDebugUtilsMessengerEXT(
-    VkInstance instance,
-    VkDebugUtilsMessengerEXT debugMessenger,
-    const VkAllocationCallbacks* pAllocator
-){
-
-    PFN_vkDestroyDebugUtilsMessengerEXT func = (PFN_vkDestroyDebugUtilsMessengerEXT) vkGetInstanceProcAddr(instance, "vkDestroyDebugUtilsMessengerEXT");
-
-    if (func != NULL){
-        func(instance,debugMessenger,pAllocator);
-    }
-
 }
 
 static inline void check_result(VkResult result) {
@@ -97,22 +84,21 @@ int main(int argc, char* argv[]) {
     };
 
     // Enable Vulkan Validation Layer and debug extension
-
     const char* validationLayers[] = {"VK_LAYER_KHRONOS_validation"};
 
     // need to combine debug extenstions with SDL extensions
     uint32_t instanceExtensionCount{0};
-    std::vector<const char*> instanceExtensions = {
-        VK_EXT_DEBUG_UTILS_EXTENSION_NAME 
-    };
+
+    StringList extensionList{0};
+    list_push(&extensionList,VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
 
     uint32_t sdlExtensionCount{0};
     char const* const* sdlExtensions{SDL_Vulkan_GetInstanceExtensions(&sdlExtensionCount)};
     for (int i=0;i<sdlExtensionCount;i++){
-        instanceExtensions.push_back(sdlExtensions[i]);
+        list_push(&extensionList,sdlExtensions[i]);
     }
 
-    instanceExtensionCount=instanceExtensions.size();
+    instanceExtensionCount=extensionList.count;
     
     VkDebugUtilsMessengerCreateInfoEXT debugCreateInfo{
         .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT,
@@ -129,18 +115,11 @@ int main(int argc, char* argv[]) {
         .enabledLayerCount = 1,
         .ppEnabledLayerNames = validationLayers,
         .enabledExtensionCount = instanceExtensionCount,
-        .ppEnabledExtensionNames = instanceExtensions.data(),
+        .ppEnabledExtensionNames = extensionList.items,
     };
 
     check_result(vkCreateInstance(&instanceCreateInfo,NULL,&instance));
     volkLoadInstance(instance);
-
-    //Create the persistant debug messenger
-    VkDebugUtilsMessengerEXT debugMessenger;
-    if (vkCreateDebugUtilsMessengerEXT(instance,&debugCreateInfo, NULL, &debugMessenger)!= VK_SUCCESS) {
-        fprintf(stderr,"Failed to set up debug messenger!\n");
-        return EXIT_FAILURE;
-    }
 
     // enumerate physical vulkan devices and select one
     uint32_t deviceCount{0};
@@ -188,6 +167,7 @@ int main(int argc, char* argv[]) {
         .queueCount = 1,
         .pQueuePriorities = &qfpriorites,      
     };
+
     VkPhysicalDeviceFeatures enabledVk10Features{ .samplerAnisotropy = VK_TRUE};
     VkPhysicalDeviceVulkan12Features enabledVK12Features{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
@@ -218,7 +198,20 @@ int main(int argc, char* argv[]) {
     vkGetDeviceQueue(device, queueFamily, 0, &queue);
     std::cout << "logical device: " << devices[deviceIndex] << "\n";
 
-    //vma
+    // Vulkan Memory allocator (vma)
+    VmaVulkanFunctions vkFunctions{
+        .vkGetInstanceProcAddr = vkGetInstanceProcAddr,
+        .vkGetDeviceProcAddr = vkGetDeviceProcAddr,
+        .vkCreateImage = vkCreateImage,
+    };
+    VmaAllocatorCreateInfo allocatorCreateInfo{
+        .flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT,
+        .physicalDevice = devices[deviceIndex],
+        .device = device,
+        .pVulkanFunctions = &vkFunctions,
+        .instance = instance
+    };
+    check_result(vmaCreateAllocator(&allocatorCreateInfo,&allocator));
 
     
 
@@ -233,10 +226,11 @@ int main(int argc, char* argv[]) {
     //SDL_DestroyWindow(window);
 	SDL_QuitSubSystem(SDL_INIT_VIDEO);
     SDL_Quit();
-    // cleanup ( Destroy messenger BEFORE destroying the vulkan instance )
-    DestroyDebugUtilsMessengerEXT(instance, debugMessenger, NULL);
+    vkDestroyDevice(device, nullptr);
     vkDestroyInstance(instance,NULL);
-    printf("M4 everythign has shut down\n");
+    printf("M4 shutdown ended.\n");
+    printf("Press key to continue\n");
+    _getch();
     return EXIT_SUCCESS;
 }
 
