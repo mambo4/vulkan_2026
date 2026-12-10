@@ -92,4 +92,9 @@ LINK : error LNK2001: unresolved external symbol mainCRTStartup
 ### Tues 12/8
 - getting the debug extensions and sdl extensions combined into a single std::vector to pass to the `VkInstanceCreateInfo` struct was a bear.
 - projetc now builds and reports vulkan device
-                        
+
+### Weds 12/9
+- tryign to get the volk API to work
+- volk fights  manually declarign vkCreateDebugUtilsMessengerEXT , so it was removed
+- still some vulkan validation layer errors need to check tomorrow: VkDebgu stuff is not beign destroyed at the proper time
+- look up volk best pratcies with VkDebug stuff
