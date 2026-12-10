@@ -1,16 +1,32 @@
-#include <stdio.h>
-#include <stdlib.h>
+#define VOLK_IMPLEMENTATION
+#define VK_NO_PROTOTYPES
 #include <vulkan/vulkan.h>
+#include <volk/volk.h>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
-#include "m4_vulkan_utils.h"
+
 #include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <vector>
+#include <array>
+#include <string>
 #include <iostream>
+#include <filesystem>
+
+#define VMA_IMPLEMENTATION
+#include <vma/vk_mem_alloc.h>
+
+#include "m4_vulkan_utils.h"
+
+
 
 /* variables ****************************/
 VkInstance instance{VK_NULL_HANDLE};
 VkResult result;
-
+VkDevice device{VK_NULL_HANDLE};
+VkQueue queue{VK_NULL_HANDLE};
+bool updateSwapchain;
 
 // define vulkan debug callback fn
 static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
@@ -21,22 +37,6 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
 ){
     fprintf(stderr, "[Vulkan Validation]:%s]\n", pCallbackData->pMessage);
     return VK_FALSE;    // Always return VK_FALSE (VK_TRUE = calling function is aborted; reserved for layer development)
-}
-
-//Proxy functions to dynamically load and call the extension functions
-VkResult vkCreateDebugUtilsMessengerEXT(
-    VkInstance instance,
-    const VkDebugUtilsMessengerCreateInfoEXT* pCreateInfo,
-    const VkAllocationCallbacks* pAllocator,
-    VkDebugUtilsMessengerEXT* pDebugMessenger
-){
-    PFN_vkCreateDebugUtilsMessengerEXT func = (PFN_vkCreateDebugUtilsMessengerEXT) vkGetInstanceProcAddr(instance, "vkCreateDebugUtilsMessengerEXT");
-
-    if (func != NULL){
-        return func(instance, pCreateInfo, pAllocator, pDebugMessenger);
-    }
-
-    return VK_ERROR_EXTENSION_NOT_PRESENT;
 }
 
 void DestroyDebugUtilsMessengerEXT(
@@ -53,6 +53,28 @@ void DestroyDebugUtilsMessengerEXT(
 
 }
 
+static inline void check_result(VkResult result) {
+	if (result != VK_SUCCESS) {
+		std::cerr << "Vulkan call returned an error (" << result << ")\n";
+		exit(result);
+	}
+}
+static inline void chkSwapchain(VkResult result) {
+	if (result < VK_SUCCESS) {
+		if (result == VK_ERROR_OUT_OF_DATE_KHR) {
+			updateSwapchain = true;
+			return;
+		}
+		std::cerr << "Vulkan call returned an error (" << result << ")\n";
+		exit(result);
+	}
+}
+static inline void check_result(bool result) {
+	if (!result) {
+		std::cerr << "Call returned an error\n";
+		exit(result);
+	}
+}
 
 
 int main(int argc, char* argv[]) {
@@ -61,7 +83,10 @@ int main(int argc, char* argv[]) {
 
 
     // Initialize SDL video
-    CHECK_BOOL_RESULT(SDL_Init(SDL_INIT_VIDEO),"SDL_Init");
+    check_result(SDL_Init(SDL_INIT_VIDEO));
+    check_result(SDL_Vulkan_LoadLibrary(NULL));
+    volkInitialize();
+
 
 
     // Vulkan always starts with the vulkan application instance
@@ -86,6 +111,7 @@ int main(int argc, char* argv[]) {
     for (int i=0;i<sdlExtensionCount;i++){
         instanceExtensions.push_back(sdlExtensions[i]);
     }
+
     instanceExtensionCount=instanceExtensions.size();
     
     VkDebugUtilsMessengerCreateInfoEXT debugCreateInfo{
@@ -106,9 +132,10 @@ int main(int argc, char* argv[]) {
         .ppEnabledExtensionNames = instanceExtensions.data(),
     };
 
-    CHECK_VK_RESULT(vkCreateInstance(&instanceCreateInfo,NULL,&instance),"vkCreateInstance");
+    check_result(vkCreateInstance(&instanceCreateInfo,NULL,&instance));
+    volkLoadInstance(instance);
 
-    // Create the persistant debug messenger
+    //Create the persistant debug messenger
     VkDebugUtilsMessengerEXT debugMessenger;
     if (vkCreateDebugUtilsMessengerEXT(instance,&debugCreateInfo, NULL, &debugMessenger)!= VK_SUCCESS) {
         fprintf(stderr,"Failed to set up debug messenger!\n");
@@ -117,17 +144,17 @@ int main(int argc, char* argv[]) {
 
     // enumerate physical vulkan devices and select one
     uint32_t deviceCount{0};
-    CHECK_VK_RESULT(vkEnumeratePhysicalDevices(instance, &deviceCount, nullptr),"vkEnumeratePhysicalDevices");
+    check_result(vkEnumeratePhysicalDevices(instance, &deviceCount, nullptr));
     std::vector<VkPhysicalDevice> devices(deviceCount);
-    CHECK_VK_RESULT(vkEnumeratePhysicalDevices(instance, &deviceCount, devices.data()),"vkEnumeratePhysicalDevices");
+    check_result(vkEnumeratePhysicalDevices(instance, &deviceCount, devices.data()));
 
     //implicitly choose device 0, optionally pass device index as arg
 
     uint32_t deviceIndex{0};
-    if(argc>1){
-        deviceIndex= std::stoi(argv[1]);
-        assert(deviceIndex < deviceCount);
-    }
+    // if(argc>1){
+    //     deviceIndex= std::stoi(argv[1]);
+    //     assert(deviceIndex < deviceCount);
+    // }
 
     //device info
     VkPhysicalDeviceProperties2 deviceProperties{.sType= VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
@@ -138,7 +165,8 @@ int main(int argc, char* argv[]) {
     uint32_t queueFamilyCount{0};
     vkGetPhysicalDeviceQueueFamilyProperties(devices[deviceIndex],&queueFamilyCount, nullptr);
     std::vector<VkQueueFamilyProperties> queueFamilies(queueFamilyCount);
-    vkGetPhysicalDeviceQueueFamilyProperties(devices[deviceCount],&queueFamilyCount, queueFamilies.data());
+
+    vkGetPhysicalDeviceQueueFamilyProperties(devices[deviceIndex],&queueFamilyCount, queueFamilies.data());
     uint32_t queueFamily{0};
     for (size_t i=0; i<queueFamilies.size(); i++){
         if(queueFamilies[i].queueFlags & VK_QUEUE_GRAPHICS_BIT){
@@ -147,11 +175,52 @@ int main(int argc, char* argv[]) {
         }
     }
 
-        // Initialize SDL video
-    CHECK_BOOL_RESULT(SDL_Vulkan_GetPresentationSupport(instance,devices[deviceIndex], queueFamily),"SDL_Vulkan_GetPresentationSupport");
-    
+    // Initialize SDL video
+    if (! SDL_Vulkan_GetPresentationSupport(instance,devices[deviceIndex], queueFamily)){
+        printf("failed SDL_Vulkan_GetPresentationSupport(instance, devices[%d],queueFamily)\n", deviceIndex);
+    }
     //logical device
+    
+    const float qfpriorites{0};
+    VkDeviceQueueCreateInfo queueCreateInfo{
+        .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
+        .queueFamilyIndex = queueFamily,
+        .queueCount = 1,
+        .pQueuePriorities = &qfpriorites,      
+    };
+    VkPhysicalDeviceFeatures enabledVk10Features{ .samplerAnisotropy = VK_TRUE};
+    VkPhysicalDeviceVulkan12Features enabledVK12Features{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+        .descriptorIndexing = true,
+        .shaderSampledImageArrayNonUniformIndexing = true,
+        .descriptorBindingVariableDescriptorCount = true,
+        .runtimeDescriptorArray = true,
+        .bufferDeviceAddress=true
+    };
+    VkPhysicalDeviceVulkan13Features enabledVK13Features{
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
+        .pNext = &enabledVK12Features,
+        .synchronization2=true,
+        .dynamicRendering =true,
+    };
+    const std::vector<const char*> deviceExtensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+    VkDeviceCreateInfo deviceCreateInfo{
+        .sType =  VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
+        .pNext = &enabledVK13Features,
+        .queueCreateInfoCount = 1,
+        .pQueueCreateInfos = &queueCreateInfo,
+        .enabledExtensionCount =  static_cast<uint32_t>(deviceExtensions.size()),
+        .ppEnabledExtensionNames = deviceExtensions.data(),
+        .pEnabledFeatures = &enabledVk10Features
+    };
 
+    check_result(vkCreateDevice(devices[deviceIndex],&deviceCreateInfo,nullptr,&device));
+    vkGetDeviceQueue(device, queueFamily, 0, &queue);
+    std::cout << "logical device: " << devices[deviceIndex] << "\n";
+
+    //vma
+
+    
 
 
     /*********************************************************************************
@@ -159,17 +228,15 @@ int main(int argc, char* argv[]) {
      * render loop goes here
      * 
     **********************************************************************************/
-    printf("M4 render loop goes here");
+    printf("\n\nM4 render loop goes here...\n\n");
 
     //SDL_DestroyWindow(window);
 	SDL_QuitSubSystem(SDL_INIT_VIDEO);
     SDL_Quit();
     // cleanup ( Destroy messenger BEFORE destroying the vulkan instance )
-    
     DestroyDebugUtilsMessengerEXT(instance, debugMessenger, NULL);
     vkDestroyInstance(instance,NULL);
-    SDL_Quit();
-    
+    printf("M4 everythign has shut down\n");
     return EXIT_SUCCESS;
 }
 

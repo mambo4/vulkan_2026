@@ -8,6 +8,7 @@
                 "/std:c++20",
                 "/MD",
                 "/Zi",
+                "/Od",
                 "/EHsc",
                 "/nologo",
                 "/I${workspaceFolder}/source/",
