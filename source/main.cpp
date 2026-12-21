@@ -24,7 +24,8 @@
 #include <glm/gtc/quaternion.hpp>
 #include "stringList.h"
 
-
+#define TINYOBJLOADER_IMPLEMENTATION
+#include <tiny_obj_loader.h>
 
 /* variables ****************************/
 constexpr uint32_t maxFramesInFlight{2};
@@ -40,6 +41,13 @@ VkPipelineLayout pipelineLayout{ VK_NULL_HANDLE };
 VkImage depthImage;
 
 VmaAllocator allocator{VK_NULL_HANDLE};
+VmaAllocation depthImageAllocation;
+VkImageView depthImageView;
+
+VmaAllocation vBufferAllocation;
+VkBuffer vBuffer;
+
+
 VkResult result;
 bool updateSwapchain;
 
@@ -47,8 +55,17 @@ std::vector<VkImage> swapchainImages;
 std::vector<VkImageView> swapchainImageViews;
 std::array<VkCommandBuffer,maxFramesInFlight> commandBuffers;
 
-
 glm::ivec2 windowSize{};
+
+struct Vertex {
+	glm::vec3 pos;
+	glm::vec3 normal;
+	glm::vec2 uv;
+};
+
+
+// assets
+#define MODEL "C:/code/assimp_test/assets/mesh/smooth_vase.obj"
 
 // define vulkan debug callback fn
 static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
@@ -243,6 +260,8 @@ int main(int argc, char* argv[]) {
     VkSurfaceCapabilitiesKHR surfaceCapablities{};
     check_result(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(devices[deviceIndex],surface,&surfaceCapablities));
     VkExtent2D swapchainExtent{surfaceCapablities.currentExtent};
+
+    // special case for Wayland operating system...
     if (surfaceCapablities.currentExtent.width == 0xFFFFFFFF){
         swapchainExtent={
             .width = static_cast<uint32_t>(windowSize.x),
@@ -289,7 +308,91 @@ int main(int argc, char* argv[]) {
         };
     }
 
-    // Next: Depth attachment "C:\code\HowToVulkan\source\main.cpp [216]"
+    // check what depth format is actually available on the current GPU
+
+    std::vector<VkFormat> depthFormatList{VK_FORMAT_D32_SFLOAT_S8_UINT, VK_FORMAT_D24_UNORM_S8_UINT};
+    VkFormat depthFormat{VK_FORMAT_UNDEFINED};
+    for(VkFormat& format : depthFormatList){
+        VkFormatProperties2 formatProperties { .sType = VK_STRUCTURE_TYPE_FORMAT_PROPERTIES_2 };
+        vkGetPhysicalDeviceFormatProperties2(devices[deviceIndex], format, &formatProperties);
+        if (formatProperties.formatProperties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT){
+            depthFormat =format;
+            break;
+        }
+    };
+
+    assert(depthFormat != VK_FORMAT_UNDEFINED);
+
+    VkImageCreateInfo depthImageCreateInfo{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .imageType = VK_IMAGE_TYPE_2D,
+        .format = depthFormat,
+        .extent{.width=static_cast<uint32_t>(windowSize.x),.height= static_cast<uint32_t>(windowSize.y),.depth=1},
+        .mipLevels = 1,
+        .arrayLayers = 1,
+        .samples= VK_SAMPLE_COUNT_1_BIT,
+        .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,
+        .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED,
+    };
+
+    VmaAllocationCreateInfo allocationCreateInfo{
+        .flags =VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT,
+        .usage =VMA_MEMORY_USAGE_AUTO,
+    };
+    check_result(vmaCreateImage(allocator, &depthImageCreateInfo, &allocationCreateInfo, &depthImage, &depthImageAllocation,nullptr ));
+    
+    VkImageViewCreateInfo depthViewCreateinfo{
+        .sType= VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,
+        .image = depthImage,
+        .viewType = VK_IMAGE_VIEW_TYPE_2D,
+        .format = depthFormat,
+        .subresourceRange{
+            .aspectMask=VK_IMAGE_ASPECT_DEPTH_BIT,
+            .levelCount =1,
+            .layerCount =1,
+        } 
+    };
+    check_result(vkCreateImageView(device,&depthViewCreateinfo, nullptr,&depthImageView));
+
+    //mesh data
+    tinyobj::attrib_t attrib;
+    std::vector<tinyobj::shape_t> shapes;
+    std::vector<tinyobj::material_t> materials;
+    check_result(tinyobj::LoadObj(&attrib, &shapes,&materials, nullptr,nullptr, MODEL));
+    const VkDeviceSize indexCount{ shapes[0].mesh.indices.size()};
+    std::vector<Vertex> vertices{};
+    std::vector<uint16_t> indices{};
+
+    //vert and index data
+    for(auto& index : shapes[0].mesh.indices){
+        Vertex v{
+            .pos{ attrib.vertices[index.vertex_index * 3] },
+            .normal{attrib.normals[index.normal_index * 3]},
+            .uv{ attrib.texcoords[index.texcoord_index * 3]}
+        };
+        vertices.push_back(v);
+        indices.push_back(indices.size());
+    }
+    VkDeviceSize vBuffSize{ sizeof(Vertex) * vertices.size()};
+    VkDeviceSize iBuffSize{ sizeof(uint16_t) * indices.size()};
+    VkBufferCreateInfo bufferCreateInfo{
+        .flags = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,\
+        .size =vBuffSize+iBuffSize,
+        .usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+    };
+    VmaAllocationCreateInfo vBufferAllocCreateInfo{
+        .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT | VMA_ALLOCATION_CREATE_HOST_ACCESS_ALLOW_TRANSFER_INSTEAD_BIT| VMA_ALLOCATION_CREATE_MAPPED_BIT,
+        .usage = VMA_MEMORY_USAGE_AUTO
+    };
+    VmaAllocationInfo vBufferAllocInfo{};
+    check_result(vmaCreateBuffer(allocator,&bufferCreateInfo, &vBufferAllocCreateInfo, &vBuffer, &vBufferAllocation, &vBufferAllocInfo));
+    memcpy(vBufferAllocInfo.pMappedData, vertices.data(), vBuffSize);
+    memcpy( ( (char*)vBufferAllocInfo.pMappedData )+vBuffSize,indices.data(), iBuffSize);
+
+    // next: shader data buffers
+
+
 
     /*********************************************************************************
      * 

@@ -131,4 +131,7 @@ LINK : error LNK2001: unresolved external symbol mainCRTStartup
 - builds withoput error but hard to debug swapchain stuff because I'm not yet passing an image
 
 ## mon 12/21
--  Depth attachment
+- Depth attachment, Mesh data ( vert and index buffers)
+- copied `tinyobj` and `ktx` libraries into new `external` folder 
+- updated tasks.json `/I` args and `/LINK` args  to make the complier see them.
+- builds without error
