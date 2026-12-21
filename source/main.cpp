@@ -17,17 +17,38 @@
 #define VMA_IMPLEMENTATION
 #include <vma/vk_mem_alloc.h>
 
+#define GLM_FORCE_RADIANS
+#define GLM_FORCE_DEPTH_ZERO_TO_ONE
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include "stringList.h"
 
 
 
 /* variables ****************************/
+constexpr uint32_t maxFramesInFlight{2};
+
 VkInstance instance{VK_NULL_HANDLE};
-VkResult result;
 VkDevice device{VK_NULL_HANDLE};
 VkQueue queue{VK_NULL_HANDLE};
+VkSurfaceKHR surface{ VK_NULL_HANDLE };
+VkSwapchainKHR swapchain{ VK_NULL_HANDLE };
+VkCommandPool commandPool{ VK_NULL_HANDLE };
+VkPipeline pipeline{ VK_NULL_HANDLE };
+VkPipelineLayout pipelineLayout{ VK_NULL_HANDLE };
+VkImage depthImage;
+
 VmaAllocator allocator{VK_NULL_HANDLE};
+VkResult result;
 bool updateSwapchain;
+
+std::vector<VkImage> swapchainImages;
+std::vector<VkImageView> swapchainImageViews;
+std::array<VkCommandBuffer,maxFramesInFlight> commandBuffers;
+
+
+glm::ivec2 windowSize{};
 
 // define vulkan debug callback fn
 static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
@@ -215,6 +236,60 @@ int main(int argc, char* argv[]) {
 
     // window and surface
 
+    SDL_Window*  window = SDL_CreateWindow("Vulkan 2026",1280u,720u, SDL_WINDOW_VULKAN|SDL_WINDOW_RESIZABLE);
+    assert(window);
+    check_result(SDL_Vulkan_CreateSurface(window,instance,nullptr,&surface));
+    check_result(SDL_GetWindowSize(window,&windowSize.x, &windowSize.y ));
+    VkSurfaceCapabilitiesKHR surfaceCapablities{};
+    check_result(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(devices[deviceIndex],surface,&surfaceCapablities));
+    VkExtent2D swapchainExtent{surfaceCapablities.currentExtent};
+    if (surfaceCapablities.currentExtent.width == 0xFFFFFFFF){
+        swapchainExtent={
+            .width = static_cast<uint32_t>(windowSize.x),
+            .height = static_cast<uint32_t>(windowSize.y),
+        };
+    }
+
+    // swap Chain
+
+    const VkFormat imageFormat{ VK_FORMAT_B8G8R8_SRGB};
+
+    VkSwapchainCreateInfoKHR swapChainCreateinfo{
+        .sType=VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
+        .surface=surface,
+        .minImageCount =surfaceCapablities.minImageCount,
+        .imageFormat = imageFormat,
+        .imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR,
+        .imageExtent{.width=swapchainExtent.width, .height=swapchainExtent.height},
+        .imageArrayLayers =1,
+        .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+        .preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR,
+        .compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
+        .presentMode =VK_PRESENT_MODE_FIFO_KHR
+    };
+
+    check_result(vkCreateSwapchainKHR(device, &swapChainCreateinfo, nullptr, &swapchain));
+    uint32_t imageCount{0};
+    check_result(vkGetSwapchainImagesKHR(device,swapchain,&imageCount, nullptr));
+    swapchainImages.resize(imageCount);
+    check_result(vkGetSwapchainImagesKHR(device,swapchain,&imageCount,swapchainImages.data()));
+    swapchainImages.resize(imageCount);
+
+    for (auto i = 0; i < imageCount; i++){
+        VkImageViewCreateInfo imageCreateInfo{
+            .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+            .image=swapchainImages[i],
+            .viewType=VK_IMAGE_VIEW_TYPE_2D,
+            .format=imageFormat,
+            .subresourceRange{
+                .aspectMask =VK_IMAGE_ASPECT_COLOR_BIT,
+                .levelCount=1,
+                .layerCount=1
+            }
+        };
+    }
+
+    // Next: Depth attachment "C:\code\HowToVulkan\source\main.cpp [216]"
 
     /*********************************************************************************
      * 

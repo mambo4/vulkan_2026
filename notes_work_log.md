@@ -124,3 +124,11 @@ LINK : error LNK2001: unresolved external symbol mainCRTStartup
 - created stringList.h for managing extension name strings and passing to `instanceCreateInfo.ppEnabledExtesionNames` as  `char const* const*`
 - added vma creation 
 - next up : Window and surface
+
+# 12/17 
+- added windows, surface, swap chain & swap chain image
+- invulkan land, "image" is the bits in memory, "imageView" is the interpretation of the bits
+- builds withoput error but hard to debug swapchain stuff because I'm not yet passing an image
+
+## mon 12/21
+-  Depth attachment
