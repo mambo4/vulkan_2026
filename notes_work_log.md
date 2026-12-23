@@ -135,3 +135,12 @@ LINK : error LNK2001: unresolved external symbol mainCRTStartup
 - copied `tinyobj` and `ktx` libraries into new `external` folder 
 - updated tasks.json `/I` args and `/LINK` args  to make the complier see them.
 - builds without error
+
+## tues 12/22
+- added shader data buffers and sync objects
+- build sucessfully
+- tried to debug in rad debugger butit seemd to finish too quickly, skipping breakpoints.
+    - actual cause was vulkan debuging reportign validation errors, an dexitign early
+- modifed vulkan configurator Vlulkan Layers Configuration / User-Defiend Settings / Debug Action / Log Filename to be `${VULKAN_BIN}\VK_DBG_LAYER_ACTION_DEBUG_OUTPUT`
+- rad debugger now shows validation layer debug reports in `Output` tab.
+- next: address validation errors.

@@ -63,6 +63,34 @@ struct Vertex {
 	glm::vec2 uv;
 };
 
+struct ShaderData {
+	glm::mat4 projection;
+	glm::mat4 view;
+	glm::mat4 model[3];
+	glm::vec4 lightPos{ 0.0f, -10.0f, 10.0f, 0.0f };
+	uint32_t selected{ 1 };
+} shaderData{};
+
+struct ShaderDataBuffer {
+	VmaAllocation allocation{ VK_NULL_HANDLE };
+	VmaAllocationInfo allocationInfo{};
+	VkBuffer buffer{ VK_NULL_HANDLE };
+	VkDeviceAddress deviceAddress{};
+};
+
+std::array<ShaderDataBuffer, maxFramesInFlight> shaderDataBuffers;
+struct Texture {
+	VmaAllocation allocation{ VK_NULL_HANDLE };
+	VkImage image{ VK_NULL_HANDLE };
+	VkImageView view{ VK_NULL_HANDLE };
+	VkSampler sampler{ VK_NULL_HANDLE };
+};
+std::array<Texture, 3> textures{};
+
+std::array<VkFence,maxFramesInFlight> fences;
+std::array<VkSemaphore,maxFramesInFlight> imageAcquiredSemaphores;
+
+std::vector<VkSemaphore> renderCompleteSemaphores;
 
 // assets
 #define MODEL "C:/code/assimp_test/assets/mesh/smooth_vase.obj"
@@ -75,6 +103,7 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(
         void*                                            pUserData
 ){
     fprintf(stderr, "[VK Validation]:%s]\n", pCallbackData->pMessage);
+//    OuputDebugStringA();
     return VK_FALSE;    // Always return VK_FALSE (VK_TRUE = calling function is aborted; reserved for layer development)
 }
 
@@ -391,8 +420,41 @@ int main(int argc, char* argv[]) {
     memcpy( ( (char*)vBufferAllocInfo.pMappedData )+vBuffSize,indices.data(), iBuffSize);
 
     // next: shader data buffers
+    for (auto i= 0; i< maxFramesInFlight;i++){
+        VkBufferCreateInfo uBufferCreateInfo{
+            .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
+            .size = sizeof(shaderData),
+            .usage = VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT,
+        };
+        VmaAllocationCreateInfo uBufferAllocCreateInfo{
+            .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT|VMA_ALLOCATION_CREATE_HOST_ACCESS_ALLOW_TRANSFER_INSTEAD_BIT|VMA_ALLOCATION_CREATE_MAPPED_BIT,
+            .usage = VMA_MEMORY_USAGE_AUTO
+        };
+        check_result(vmaCreateBuffer(allocator,&uBufferCreateInfo,&uBufferAllocCreateInfo, &shaderDataBuffers[i].buffer, &shaderDataBuffers[i].allocation, &shaderDataBuffers[i].allocationInfo));
+        VkBufferDeviceAddressInfo uBufferDeviceAdressInfo{
+            .sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO,
+            .buffer = shaderDataBuffers[i].buffer
+        };
+        shaderDataBuffers[i].deviceAddress = vkGetBufferDeviceAddress(device,&uBufferDeviceAdressInfo);
+    }
+    // SYNC OBJECTS
+    VkSemaphoreCreateInfo semaphoreCreateInfo{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    VkFenceCreateInfo fenceCreateInfo{
+        .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO,
+        .flags =  VK_FENCE_CREATE_SIGNALED_BIT
+    };
 
+    for(auto i = 0; i< maxFramesInFlight; i++){
+        check_result(vkCreateFence(device,&fenceCreateInfo,nullptr,&fences[i]));
+        check_result(vkCreateSemaphore(device,&semaphoreCreateInfo,nullptr,&imageAcquiredSemaphores[i]));
+    }
 
+    renderCompleteSemaphores.resize(swapchainImages.size());
+    for(auto& semaphore : renderCompleteSemaphores){
+        check_result(vkCreateSemaphore(device,&semaphoreCreateInfo,nullptr, &semaphore));
+    }
+
+    // nect: command pool
 
     /*********************************************************************************
      * 
